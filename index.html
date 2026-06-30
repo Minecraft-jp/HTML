@@ -1,0 +1,682 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>リアルタイム HTML/CSS/JS エディタ</title>
+    
+    <!-- Tailwind CSS (UIのスタイリング用) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- CodeMirror CSS (コードエディタのコアスタイル) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/codemirror.min.css">
+    <!-- CodeMirror テーマ (Monokai) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/theme/monokai.min.css">
+    
+    <!-- CodeMirror Show-Hint (オートコンプリート用) CSS -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/addon/hint/show-hint.min.css">
+    
+    <!-- Lucide Icons (アイコン用) -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        /* カスタムスタイル */
+        body { margin: 0; padding: 0; overflow: hidden; }
+        
+        /* エディタの高さを親要素に合わせる */
+        .CodeMirror { 
+            height: 100% !important; 
+            font-family: 'Consolas', 'Monaco', 'Courier New', monospace; 
+            font-size: 15px;
+            letter-spacing: 0.5px;
+        }
+        
+        /* 予測変換（ヒント）ポップアップのカスタマイズ (ダークテーマに合わせる) */
+        .CodeMirror-hints {
+            background-color: #272822 !important; /* Monokai 背景 */
+            border: 1px solid #49483e !important;
+            border-radius: 6px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+            padding: 4px;
+            font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+            font-size: 14px;
+            z-index: 100;
+        }
+        .CodeMirror-hint {
+            color: #f8f8f2 !important;
+            padding: 4px 8px !important;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .CodeMirror-hint-active {
+            background-color: #66d9ef !important; /* Monokai 水色 */
+            color: #272822 !important;
+            font-weight: bold;
+        }
+        
+        /* サイズ変更バー（ドラッグ用） */
+        .resizer {
+            background-color: #374151; /* Tailwind gray-700 */
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+        }
+        
+        /* デスクトップ用リサイザー（縦棒） */
+        @media (min-width: 768px) {
+            .resizer {
+                width: 6px;
+                cursor: col-resize;
+            }
+            .resizer:hover, .resizer:active { background-color: #3b82f6; /* blue-500 */ }
+            .resizer::after {
+                content: "⋮";
+                color: #9ca3af;
+                font-size: 20px;
+                line-height: 1;
+            }
+        }
+        
+        /* モバイル用リサイザー（横棒） */
+        @media (max-width: 767px) {
+            .resizer {
+                height: 6px;
+                cursor: row-resize;
+            }
+            .resizer:hover, .resizer:active { background-color: #3b82f6; }
+            .resizer::after {
+                content: "⋯";
+                color: #9ca3af;
+                font-size: 20px;
+                line-height: 0px;
+            }
+        }
+
+        /* スクロールバーのカスタマイズ */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #1e1e1e; }
+        ::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #6b7280; }
+    </style>
+</head>
+<body class="flex flex-col h-screen bg-gray-900 text-white font-sans">
+
+    <!-- ヘッダーバー -->
+    <header class="flex items-center justify-between px-4 py-3 bg-gray-800 border-b border-gray-700 shadow-md z-20">
+        <div class="flex items-center gap-2">
+            <i data-lucide="code-2" class="text-blue-400"></i>
+            <h1 class="text-lg font-bold tracking-wider text-gray-100">Live HTML Editor</h1>
+            <span class="ml-2 text-xs bg-blue-600 text-white px-2 py-0.5 rounded-full shadow">リアルタイムプレビュー</span>
+        </div>
+        <div class="flex items-center gap-3">
+            <button id="btn-reset" class="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-gray-300 bg-gray-700 hover:bg-gray-600 rounded transition-colors" title="コードを初期状態に戻す">
+                <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                <span id="reset-text" class="hidden sm:inline">リセット</span>
+            </button>
+            <button id="btn-download" class="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 rounded shadow transition-colors" title="HTMLファイルとしてダウンロード">
+                <i data-lucide="download" class="w-4 h-4"></i>
+                <span class="hidden sm:inline">ダウンロード</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- メインコンテンツ（エディタとプレビューの分割画面） -->
+    <main class="flex flex-1 flex-col md:flex-row overflow-hidden relative">
+        
+        <!-- 左側：コードエディタ -->
+        <div id="editor-container" class="w-full md:w-1/2 h-1/2 md:h-full flex flex-col relative">
+            <div class="absolute top-0 right-0 z-10 px-3 py-1 text-xs text-gray-400 bg-gray-800/80 rounded-bl backdrop-blur-sm">
+                HTML / CSS / JS
+            </div>
+            <!-- CodeMirrorがこのテキストエリアを置き換えます -->
+            <textarea id="code-editor"></textarea>
+        </div>
+
+        <!-- ドラッグしてサイズ変更するためのバー -->
+        <div id="resizer" class="resizer flex-shrink-0"></div>
+
+        <!-- 右側：プレビュー画面 -->
+        <div id="preview-container" class="w-full md:w-1/2 h-1/2 md:h-full relative bg-white flex flex-col">
+            <div class="absolute top-0 right-0 z-10 px-3 py-1 text-xs text-gray-600 bg-white/80 rounded-bl shadow-sm backdrop-blur-sm border border-gray-200 border-t-0 border-r-0">
+                プレビュー (Live)
+            </div>
+            <!-- セキュリティとスタイルの分離のためにiframeを使用 -->
+            <iframe id="preview-frame" class="w-full h-full border-none flex-1 bg-white" sandbox="allow-scripts allow-popups allow-modals allow-same-origin"></iframe>
+        </div>
+        
+    </main>
+
+    <!-- CodeMirror JS (エディタのコアと各言語モード) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/codemirror.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/mode/xml/xml.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/mode/javascript/javascript.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/mode/css/css.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/mode/htmlmixed/htmlmixed.min.js"></script>
+    
+    <!-- CodeMirror Show-Hint (オートコンプリート) JSライブラリ -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/addon/hint/show-hint.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/addon/hint/xml-hint.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/addon/hint/html-hint.min.js"></script>
+
+    <script>
+        // アイコンの初期化
+        lucide.createIcons();
+
+        // ----------------------------------------------------------------
+        // 1. 初期コード
+        // ----------------------------------------------------------------
+        const defaultCode = `<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>マイウェブページ</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"><\/script>
+  
+  <style>
+    /* ここに書いたクラス名が class="" の中で予測変換に出ます！ */
+    .my-custom-btn {
+      box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+    }
+  </style>
+</head>
+<body class="bg-gray-50 flex flex-col items-center justify-center min-h-screen">
+
+  <div class="bg-white p-8 rounded-xl shadow-lg max-w-md w-full text-center">
+    <h1 class="text-3xl font-bold text-indigo-600 mb-4">
+      Hello, HTML!
+    </h1>
+    <p class="text-gray-600 mb-6">
+      左側のエディタの空いている場所で<br>
+      &lt;div などと書いて、半透明の &gt; が出ている状態で Enter を押してみてください！<br>
+      自動で字下げ（インデント）されて、きれいにタグが作られます。
+    </p>
+    
+    <div class="space-y-4">
+      <button id="clickMeBtn" class="bg-indigo-500 hover:bg-indigo-600 text-white font-semibold py-2 px-4 rounded-lg transition shadow-md w-full">
+        クリックしてみて
+      </button>
+    </div>
+  </div>
+
+  <script>
+    const btn = document.getElementById('clickMeBtn');
+    
+    btn.addEventListener('click', () => {
+      btn.textContent = 'バッチリ動いてます！🎉';
+      btn.classList.replace('bg-indigo-500', 'bg-green-500');
+    });
+  <\/script>
+</body>
+</html>`;
+
+        // ----------------------------------------------------------------
+        // 2. CodeMirrorエディタの初期化設定
+        // ----------------------------------------------------------------
+        const editorTextArea = document.getElementById('code-editor');
+        const editor = CodeMirror.fromTextArea(editorTextArea, {
+            mode: 'htmlmixed',       // HTML, CSS, JS混在モード
+            theme: 'monokai',        // ダークテーマ
+            lineNumbers: true,       // 行番号
+            indentUnit: 2,           // インデント幅
+            tabSize: 2,
+            lineWrapping: true,      // 右端で折り返す
+            extraKeys: {
+                // Enterキーの動作をカスタマイズ
+                "Enter": function(cm) {
+                    if (cm.state.completionActive && cm.state.completionActive.widget) {
+                        return CodeMirror.Pass; 
+                    }
+
+                    const cur = cm.getCursor();
+                    const lineText = cm.getLine(cur.line);
+                    const beforeCursor = lineText.slice(0, cur.ch);
+                    const afterCursor = lineText.slice(cur.ch);
+
+                    const lastOpen = beforeCursor.lastIndexOf("<");
+                    const lastClose = beforeCursor.lastIndexOf(">");
+
+                    // 1. ゴーストの「>」が出ている状態でEnterを押したら「>」を挿入し、改行して字下げする
+                    if (lastOpen > lastClose && !afterCursor.includes(">")) {
+                        const currentIndentMatch = lineText.match(/^\s*/);
+                        const currentIndentStr = currentIndentMatch ? currentIndentMatch[0] : "";
+                        const indentUnit = cm.getOption("indentUnit");
+                        
+                        const tagMatch = beforeCursor.slice(lastOpen).match(/<\s*([a-zA-Z0-9\-]+)/);
+                        const tagName = tagMatch ? tagMatch[1].toLowerCase() : "";
+                        // 閉じタグがそもそも必要ないタグのリスト
+                        const voidElements = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr', '!doctype']);
+
+                        if (voidElements.has(tagName)) {
+                            // imgやinputなどは改行せずに > だけ閉じる
+                            cm.replaceRange(">", cur);
+                        } else {
+                            // divなどは > を閉じた上で改行し、さらに一段階深く字下げする
+                            const nextIndent = currentIndentStr + " ".repeat(indentUnit);
+                            cm.replaceRange(">\n" + nextIndent, cur);
+                            cm.setCursor({ line: cur.line + 1, ch: nextIndent.length });
+                        }
+                        return;
+                    }
+
+                    // 2. ゴーストの「未閉じタグ」がある状態で、行末でEnterを押したら余計な空白行を挟まずに確定して挿入する
+                    if (cur.ch === lineText.length && window.activeUnclosedTags && window.activeUnclosedTags.length > 0) {
+                        const unclosed = window.activeUnclosedTags;
+                        
+                        let insertText = "\n"; // 空白行を作らずに、単純に1回だけ改行する
+                        for (let i = 0; i < unclosed.length; i++) {
+                            insertText += unclosed[i].indent + "</" + unclosed[i].name + ">" + (i < unclosed.length - 1 ? "\n" : "");
+                        }
+                        
+                        cm.replaceRange(insertText, cur);
+                        
+                        // 実体化したらゴーストを消去
+                        if (window.ghostWidget) {
+                            window.ghostWidget.clear();
+                            window.ghostWidget = null;
+                        }
+                        window.activeUnclosedTags = [];
+                        return;
+                    }
+
+                    // 3. カーソルの右側に '>' がある場合 (＝現在タグの属性などの内部にいる場合)
+                    const nextGreater = afterCursor.indexOf(">");
+                    const nextLess = afterCursor.indexOf("<");
+                    
+                    if (nextGreater !== -1 && (nextLess === -1 || nextGreater < nextLess)) {
+                        cm.setCursor({line: cur.line, ch: cur.ch + nextGreater + 1});
+                        return;
+                    }
+
+                    return CodeMirror.Pass;
+                }
+            }
+        });
+
+        // 予測変換のデフォルトリストに <tag> と <class> を追加
+        if (CodeMirror.htmlSchema && CodeMirror.htmlSchema.tags) {
+            CodeMirror.htmlSchema.tags["tag"] = {};
+            CodeMirror.htmlSchema.tags["class"] = {};
+        }
+
+        editor.setValue(defaultCode);
+
+        // ----------------------------------------------------------------
+        // 3. 予測変換（オートコンプリート）の実装
+        // ----------------------------------------------------------------
+        
+        function customClassHint(cm, options) {
+            const cur = cm.getCursor();
+            const lineText = cm.getLine(cur.line);
+            const textBeforeCursor = lineText.slice(0, cur.ch);
+
+            const match = textBeforeCursor.match(/class=["']([^"']*)$/);
+            if (!match) return null;
+
+            const currentWord = match[1];
+            const code = cm.getValue();
+            
+            const styleRegex = /<style[^>]*>([\s\S]*?)<\/style>/gi;
+            let styleContent = "";
+            let styleMatch;
+            while ((styleMatch = styleRegex.exec(code)) !== null) {
+                styleContent += styleMatch[1] + "\n";
+            }
+
+            const classRegex = /\.([a-zA-Z0-9_-]+)/g;
+            const classes = new Set();
+            let classMatch;
+            while ((classMatch = classRegex.exec(styleContent)) !== null) {
+                classes.add(classMatch[1]);
+            }
+
+            const words = currentWord.split(/\s+/);
+            const lastWord = words[words.length - 1];
+
+            const list = Array.from(classes).filter(c => c.startsWith(lastWord));
+            if (list.length === 0) return null;
+
+            const fromCh = cur.ch - lastWord.length;
+            return {
+                list: list,
+                from: CodeMirror.Pos(cur.line, fromCh),
+                to: CodeMirror.Pos(cur.line, cur.ch)
+            };
+        }
+
+        editor.on("inputRead", (cm, change) => {
+            const cur = cm.getCursor();
+            const lineText = cm.getLine(cur.line);
+            const textBeforeCursor = lineText.slice(0, cur.ch);
+
+            if (textBeforeCursor.match(/class=["'][^"']*$/)) {
+                cm.showHint({ hint: customClassHint, completeSingle: false });
+                return;
+            }
+
+            const char = change.text[0];
+            if (char === "<" || char === " " || (char && /^[a-zA-Z0-9\-]$/.test(char))) {
+                const lastOpen = textBeforeCursor.lastIndexOf("<");
+                const lastClose = textBeforeCursor.lastIndexOf(">");
+                if (lastOpen > lastClose) {
+                    cm.showHint({ completeSingle: false });
+                }
+            }
+        });
+
+        editor.on("keyup", (cm, event) => {
+            if (!cm.state.completionActive && event.keyCode === 8) {
+                const cur = cm.getCursor();
+                const lineText = cm.getLine(cur.line);
+                const textBeforeCursor = lineText.slice(0, cur.ch);
+
+                if (textBeforeCursor.match(/class=["'][^"']*$/)) {
+                    cm.showHint({ hint: customClassHint, completeSingle: false });
+                    return;
+                }
+
+                const lastOpen = textBeforeCursor.lastIndexOf("<");
+                const lastClose = textBeforeCursor.lastIndexOf(">");
+                if (lastOpen > lastClose) {
+                    const insideText = textBeforeCursor.slice(lastOpen + 1);
+                    if (/^[a-zA-Z0-9\-]*$/.test(insideText) || insideText.match(/\s[a-zA-Z0-9\-]*$/)) {
+                        cm.showHint({ completeSingle: false });
+                    }
+                }
+            }
+        });
+
+        // ----------------------------------------------------------------
+        // 4. 半透明「>」および「未閉じタグ」ガイドの表示
+        // ----------------------------------------------------------------
+        function updateGhosts() {
+            const cur = editor.getCursor();
+            const lineText = editor.getLine(cur.line) || "";
+            
+            const beforeCursor = lineText.slice(0, cur.ch);
+            const afterCursor = lineText.slice(cur.ch);
+            
+            const lastOpen = beforeCursor.lastIndexOf("<");
+            const lastClose = beforeCursor.lastIndexOf(">");
+            
+            // --- 4-1. キャレット横の「>」ゴースト ---
+            let shouldShowBracket = false;
+            if (lastOpen > lastClose && !afterCursor.includes(">")) {
+                shouldShowBracket = true;
+            }
+            
+            let ghostBracket = document.getElementById("ghost-bracket");
+            if (!ghostBracket) {
+                ghostBracket = document.createElement("div");
+                ghostBracket.id = "ghost-bracket";
+                ghostBracket.className = "absolute text-pink-500/50 font-bold pointer-events-none select-none z-50 animate-pulse";
+                ghostBracket.style.fontSize = "15px";
+                ghostBracket.style.fontFamily = "Consolas, Monaco, monospace";
+                ghostBracket.textContent = ">";
+                
+                const linesNode = editor.getWrapperElement().querySelector(".CodeMirror-lines");
+                if (linesNode) linesNode.appendChild(ghostBracket);
+            }
+            
+            if (shouldShowBracket) {
+                const curCoords = editor.cursorCoords(cur, "local");
+                ghostBracket.style.left = `${curCoords.left + 4}px`;
+                ghostBracket.style.top = `${curCoords.top}px`;
+                ghostBracket.style.display = "block";
+            } else {
+                ghostBracket.style.display = "none";
+            }
+
+            // --- 4-2. カーソル下の「未閉じタグ」ゴースト ---
+            let oldGhostCloseTags = document.getElementById("ghost-close-tags");
+            if (oldGhostCloseTags) oldGhostCloseTags.remove();
+
+            const fullTextBefore = editor.getRange({line: 0, ch: 0}, cur);
+            const fullTextAfter = editor.getRange(cur, {line: editor.lastLine(), ch: editor.getLine(editor.lastLine()).length});
+            
+            const tagRegex = /<\/?([a-zA-Z0-9\-]+)[^>]*>/g;
+            const voidElements = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr', '!doctype']);
+            
+            let stack = [];
+            let match;
+            
+            // カーソルまでのタグを解析してスタック（階層）と元の字下げを記録する
+            while ((match = tagRegex.exec(fullTextBefore)) !== null) {
+                const isClosing = match[0].startsWith('</');
+                const tagName = match[1].toLowerCase();
+                
+                if (isClosing) {
+                    let idx = -1;
+                    for (let i = stack.length - 1; i >= 0; i--) {
+                        if (stack[i].name === tagName) {
+                            idx = i;
+                            break;
+                        }
+                    }
+                    if (idx !== -1) {
+                        stack.length = idx;
+                    }
+                } else {
+                    if (!voidElements.has(tagName) && !match[0].endsWith('/>')) {
+                        // タグが始まった行の元の字下げ（インデント）を取得して保存
+                        const lastNewline = fullTextBefore.lastIndexOf('\n', match.index);
+                        const lineStart = lastNewline === -1 ? 0 : lastNewline + 1;
+                        const lineStr = fullTextBefore.slice(lineStart, match.index);
+                        const indentMatch = lineStr.match(/^\s*/);
+                        const indent = indentMatch ? indentMatch[0] : "";
+                        
+                        stack.push({ name: tagName, indent: indent });
+                    }
+                }
+            }
+            
+            // カーソルより後ろにある「余っている閉じタグ」を取得
+            const afterTagRegex = /<\/?([a-zA-Z0-9\-]+)[^>]*>/g;
+            let afterTags = [];
+            let tempStack = [];
+            while ((match = afterTagRegex.exec(fullTextAfter)) !== null) {
+                const isClosing = match[0].startsWith('</');
+                const tagName = match[1].toLowerCase();
+                
+                if (isClosing) {
+                    let idx = tempStack.lastIndexOf(tagName);
+                    if (idx !== -1) {
+                        // カーソル以降で開いて閉じたタグは相殺
+                        tempStack.length = idx;
+                    } else {
+                        // カーソルより前に開始タグがあるはずの閉じタグ
+                        afterTags.push(tagName);
+                    }
+                } else {
+                    if (!voidElements.has(tagName) && !match[0].endsWith('/>')) {
+                        tempStack.push(tagName);
+                    }
+                }
+            }
+            
+            // スタックと後ろの閉じタグを相殺して、本当に閉じていないタグを見つける
+            let unclosed = [];
+            for (let i = stack.length - 1; i >= 0; i--) {
+                const expectedTag = stack[i];
+                const afterIdx = afterTags.indexOf(expectedTag.name);
+                if (afterIdx !== -1) {
+                    // すでに後ろに閉じタグが存在する場合は相殺してゴーストを出さない
+                    afterTags.splice(afterIdx, 1);
+                } else {
+                    unclosed.push(expectedTag); // {name, indent}
+                }
+            }
+            
+            window.activeUnclosedTags = unclosed;
+            
+            if (window.ghostWidget) {
+                window.ghostWidget.clear();
+                window.ghostWidget = null;
+            }
+            
+            // 未閉じのタグがあれば表示処理
+            if (unclosed.length > 0) {
+                let node = document.createElement("div");
+                node.className = "text-pink-400/40 pointer-events-none select-none z-40";
+                node.style.fontSize = "15px";
+                node.style.fontFamily = "Consolas, Monaco, monospace";
+                node.style.whiteSpace = "pre";
+                node.style.lineHeight = editor.defaultTextHeight() + "px";
+                
+                let htmlContent = "";
+                for (let i = 0; i < unclosed.length; i++) {
+                    // 開始タグと全く同じ字下げ位置で半透明タグを表示する
+                    htmlContent += `${unclosed[i].indent}</${unclosed[i].name}>\n`;
+                }
+                
+                htmlContent = htmlContent.replace(/\n$/, '');
+                node.innerText = htmlContent;
+                
+                window.ghostWidget = editor.addLineWidget(cur.line, node, {
+                    coverGutter: false,
+                    noHScroll: true
+                });
+            }
+        }
+
+        editor.on("cursorActivity", updateGhosts);
+        editor.on("scroll", updateGhosts);
+        editor.on("change", updateGhosts);
+
+        // ----------------------------------------------------------------
+        // 5. リアルタイムプレビュー機能
+        // ----------------------------------------------------------------
+        const previewFrame = document.getElementById('preview-frame');
+        let updateTimeout;
+
+        function updatePreview() {
+            const code = editor.getValue();
+            previewFrame.srcdoc = code;
+        }
+
+        updatePreview();
+
+        editor.on('change', () => {
+            clearTimeout(updateTimeout);
+            updateTimeout = setTimeout(updatePreview, 300);
+        });
+
+        // ----------------------------------------------------------------
+        // 6. 各種ボタンの機能設定
+        // ----------------------------------------------------------------
+        const resetBtn = document.getElementById('btn-reset');
+        const resetText = document.getElementById('reset-text');
+        let resetConfirmTimeout;
+
+        resetBtn.addEventListener('click', () => {
+            if (resetBtn.classList.contains('confirm-mode')) {
+                editor.setValue(defaultCode);
+                resetBtn.classList.remove('confirm-mode', 'bg-red-600', 'text-white', 'hover:bg-red-700');
+                resetBtn.classList.add('bg-gray-700', 'text-gray-300', 'hover:bg-gray-600');
+                resetText.textContent = 'リセット';
+                clearTimeout(resetConfirmTimeout);
+            } else {
+                resetBtn.classList.add('confirm-mode', 'bg-red-600', 'text-white', 'hover:bg-red-700');
+                resetBtn.classList.remove('bg-gray-700', 'text-gray-300', 'hover:bg-gray-600');
+                resetText.textContent = '本当に？';
+                
+                resetConfirmTimeout = setTimeout(() => {
+                    resetBtn.classList.remove('confirm-mode', 'bg-red-600', 'text-white', 'hover:bg-red-700');
+                    resetBtn.classList.add('bg-gray-700', 'text-gray-300', 'hover:bg-gray-600');
+                    resetText.textContent = 'リセット';
+                }, 3000);
+            }
+        });
+
+        document.getElementById('btn-download').addEventListener('click', () => {
+            const code = editor.getValue();
+            const blob = new Blob([code], { type: 'text/html' });
+            const url = URL.createObjectURL(blob);
+            
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'my-website.html';
+            document.body.appendChild(a);
+            a.click();
+            
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        });
+
+        // ----------------------------------------------------------------
+        // 7. 画面の分割幅を変更する機能（ドラッグ＆ドロップ）
+        // ----------------------------------------------------------------
+        const resizer = document.getElementById('resizer');
+        const leftPanel = document.getElementById('editor-container');
+        const rightPanel = document.getElementById('preview-container');
+        let isResizing = false;
+
+        resizer.addEventListener('mousedown', (e) => {
+            isResizing = true;
+            rightPanel.style.pointerEvents = 'none';
+            document.body.style.userSelect = 'none';
+        });
+        resizer.addEventListener('touchstart', (e) => {
+            isResizing = true;
+            rightPanel.style.pointerEvents = 'none';
+        }, {passive: true});
+
+        document.addEventListener('mousemove', handleMouseMove);
+        document.addEventListener('touchmove', (e) => handleMouseMove(e.touches[0]), {passive: false});
+
+        function handleMouseMove(e) {
+            if (!isResizing) return;
+            
+            const container = document.querySelector('main');
+            const isDesktop = window.innerWidth >= 768;
+
+            if (isDesktop) {
+                const containerWidth = container.clientWidth;
+                let newLeftWidth = (e.clientX / containerWidth) * 100;
+                newLeftWidth = Math.max(10, Math.min(newLeftWidth, 90));
+                
+                leftPanel.style.width = `${newLeftWidth}%`;
+                rightPanel.style.width = `${100 - newLeftWidth}%`;
+                leftPanel.style.height = '100%';
+                rightPanel.style.height = '100%';
+            } else {
+                const containerHeight = container.clientHeight;
+                const offset = container.getBoundingClientRect().top;
+                let newTopHeight = ((e.clientY - offset) / containerHeight) * 100;
+                newTopHeight = Math.max(10, Math.min(newTopHeight, 90));
+                
+                leftPanel.style.height = `${newTopHeight}%`;
+                rightPanel.style.height = `${100 - newTopHeight}%`;
+                leftPanel.style.width = '100%';
+                rightPanel.style.width = '100%';
+            }
+            
+            updateGhosts();
+        }
+
+        function stopResizing() {
+            if (isResizing) {
+                isResizing = false;
+                rightPanel.style.pointerEvents = 'auto';
+                document.body.style.userSelect = 'auto';
+            }
+        }
+
+        document.addEventListener('mouseup', stopResizing);
+        document.addEventListener('touchend', stopResizing);
+        
+        window.addEventListener('resize', () => {
+            leftPanel.style.width = '';
+            rightPanel.style.width = '';
+            leftPanel.style.height = '';
+            rightPanel.style.height = '';
+            
+            setTimeout(updateGhosts, 50);
+        });
+
+    </script>
+</body>
+</html>
