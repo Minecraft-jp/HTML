@@ -105,11 +105,27 @@
 
     <!-- ヘッダーバー -->
     <header class="flex items-center justify-between px-4 py-3 bg-gray-800 border-b border-gray-700 shadow-md z-20">
+        <!-- 左：タイトル -->
         <div class="flex items-center gap-2">
             <i data-lucide="code-2" class="text-blue-400"></i>
-            <h1 class="text-lg font-bold tracking-wider text-gray-100">Live HTML Editor</h1>
-            <span class="ml-2 text-xs bg-blue-600 text-white px-2 py-0.5 rounded-full shadow">リアルタイムプレビュー</span>
+            <h1 class="text-lg font-bold tracking-wider text-gray-100 hidden sm:block">Live HTML Editor</h1>
+            <span class="ml-2 text-xs bg-blue-600 text-white px-2 py-0.5 rounded-full shadow hidden md:inline">リアルタイムプレビュー</span>
         </div>
+
+        <!-- 中央：デバイス（画面サイズ）切り替えボタン -->
+        <div class="flex items-center bg-gray-900 rounded-lg p-1 border border-gray-700">
+            <button id="btn-desktop" class="p-1.5 bg-gray-700 text-white rounded shadow-sm transition-colors" title="パソコン (100%)">
+                <i data-lucide="monitor" class="w-4 h-4"></i>
+            </button>
+            <button id="btn-tablet" class="p-1.5 text-gray-400 hover:text-white hover:bg-gray-800 rounded transition-colors" title="タブレット (768px)">
+                <i data-lucide="tablet" class="w-4 h-4"></i>
+            </button>
+            <button id="btn-mobile" class="p-1.5 text-gray-400 hover:text-white hover:bg-gray-800 rounded transition-colors" title="スマートフォン (375px)">
+                <i data-lucide="smartphone" class="w-4 h-4"></i>
+            </button>
+        </div>
+
+        <!-- 右：ボタン類 -->
         <div class="flex items-center gap-3">
             <button id="btn-reset" class="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-gray-300 bg-gray-700 hover:bg-gray-600 rounded transition-colors" title="コードを初期状態に戻す">
                 <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
@@ -138,12 +154,14 @@
         <div id="resizer" class="resizer flex-shrink-0"></div>
 
         <!-- 右側：プレビュー画面 -->
-        <div id="preview-container" class="w-full md:w-1/2 h-1/2 md:h-full relative bg-white flex flex-col">
-            <div class="absolute top-0 right-0 z-10 px-3 py-1 text-xs text-gray-600 bg-white/80 rounded-bl shadow-sm backdrop-blur-sm border border-gray-200 border-t-0 border-r-0">
+        <div id="preview-container" class="w-full md:w-1/2 h-1/2 md:h-full relative bg-gray-200 flex flex-col">
+            <div class="absolute top-0 right-0 z-10 px-3 py-1 text-xs text-gray-600 bg-white/80 rounded-bl shadow-sm backdrop-blur-sm border border-gray-300 border-t-0 border-r-0">
                 プレビュー (Live)
             </div>
-            <!-- セキュリティとスタイルの分離のためにiframeを使用 -->
-            <iframe id="preview-frame" class="w-full h-full border-none flex-1 bg-white" sandbox="allow-scripts allow-popups allow-modals allow-same-origin"></iframe>
+            <!-- iframeをラップして、画面サイズ切り替え時に中央寄せされるようにする -->
+            <div class="w-full h-full overflow-auto flex justify-center items-center">
+                <iframe id="preview-frame" class="w-full h-full border-none bg-white transition-all duration-300 ease-in-out shadow-2xl" style="max-width: 100%;" sandbox="allow-scripts allow-popups allow-modals allow-same-origin"></iframe>
+            </div>
         </div>
         
     </main>
@@ -177,22 +195,54 @@
   <script src="https://cdn.tailwindcss.com"><\/script>
   
   <style>
-    /* ここに書いたクラス名が class="" の中で予測変換に出ます！ */
+    /* 1. パソコン用のスタイル（デフォルト） */
+    .responsive-box {
+      padding: 24px;
+      border-radius: 12px;
+      background-color: #3b82f6; /* 青色 */
+      color: white;
+      transition: all 0.3s ease;
+    }
+    
+    /* 2. タブレット用のスタイル (@media 機能) */
+    @media (max-width: 768px) {
+      .responsive-box {
+        background-color: #10b981; /* 緑色に変わる */
+        padding: 20px;
+      }
+    }
+    
+    /* 3. スマートフォン用のスタイル (@media 機能) */
+    @media (max-width: 480px) {
+      .responsive-box {
+        background-color: #ef4444; /* 赤色に変わる */
+        padding: 16px;
+        border-radius: 8px;
+      }
+      h1 { font-size: 1.5rem !important; }
+    }
+    
     .my-custom-btn {
       box-shadow: 0 4px 6px rgba(0,0,0,0.1);
     }
   </style>
 </head>
-<body class="bg-gray-50 flex flex-col items-center justify-center min-h-screen">
+<body class="bg-gray-50 flex flex-col items-center justify-center min-h-screen p-4">
 
-  <div class="bg-white p-8 rounded-xl shadow-lg max-w-md w-full text-center">
-    <h1 class="text-3xl font-bold text-indigo-600 mb-4">
+  <div class="bg-white p-6 md:p-8 rounded-xl shadow-lg max-w-md w-full text-center">
+    <h1 class="text-2xl md:text-3xl font-bold text-indigo-600 mb-4">
       Hello, HTML!
     </h1>
-    <p class="text-gray-600 mb-6">
+    
+    <!-- @mediaで変化するボックス -->
+    <div class="responsive-box mb-6">
+      <p class="font-bold mb-1">画面サイズを変えると色が変わります！</p>
+      <p class="text-sm opacity-90">上の💻・📱ボタンで切り替えてみてね</p>
+    </div>
+    
+    <p class="text-gray-600 mb-6 text-sm md:text-base">
       左側のエディタの空いている場所で<br>
       &lt;div などと書いて、半透明の &gt; が出ている状態で Enter を押してみてください！<br>
-      自動で字下げ（インデント）されて、きれいにタグが作られます。
     </p>
     
     <div class="space-y-4">
@@ -676,6 +726,37 @@
             
             setTimeout(updateGhosts, 50);
         });
+
+        // ----------------------------------------------------------------
+        // 8. デバイス（プレビュー画面の幅）切り替え機能
+        // ----------------------------------------------------------------
+        const btnDesktop = document.getElementById('btn-desktop');
+        const btnTablet = document.getElementById('btn-tablet');
+        const btnMobile = document.getElementById('btn-mobile');
+        
+        function setDeviceView(type, activeBtn) {
+            // 全てのボタンを未選択状態の色に戻す
+            const inactiveClass = "p-1.5 text-gray-400 hover:text-white hover:bg-gray-800 rounded transition-colors";
+            btnDesktop.className = inactiveClass;
+            btnTablet.className = inactiveClass;
+            btnMobile.className = inactiveClass;
+            
+            // 押されたボタンだけ選択状態（明るい色）にする
+            activeBtn.className = "p-1.5 bg-gray-700 text-white rounded shadow-sm transition-colors";
+
+            // iframeの最大幅を変更してデバイスサイズを再現する
+            if (type === 'desktop') {
+                previewFrame.style.maxWidth = '100%';
+            } else if (type === 'tablet') {
+                previewFrame.style.maxWidth = '768px';
+            } else if (type === 'mobile') {
+                previewFrame.style.maxWidth = '375px';
+            }
+        }
+
+        btnDesktop.addEventListener('click', () => setDeviceView('desktop', btnDesktop));
+        btnTablet.addEventListener('click', () => setDeviceView('tablet', btnTablet));
+        btnMobile.addEventListener('click', () => setDeviceView('mobile', btnMobile));
 
     </script>
 </body>
