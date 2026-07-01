@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -30,6 +29,20 @@
             font-family: 'Consolas', 'Monaco', 'Courier New', monospace; 
             font-size: 15px;
             letter-spacing: 0.5px;
+        }
+        
+        /* 最後の行の基本の余白（広がりすぎないように最小限にする） */
+        .CodeMirror-lines {
+            padding-bottom: 20px !important;
+            transition: padding-bottom 0.1s;
+        }
+
+        /* スマホ・タブレット向けの最適化 (@media を使ってレイアウト崩れを防ぐ) */
+        @media (max-width: 767px) {
+            .CodeMirror {
+                /* スマホで文字が小さくなりすぎないように調整 */
+                font-size: 14px; 
+            }
         }
         
         /* 予測変換（ヒント）ポップアップのカスタマイズ (ダークテーマに合わせる) */
@@ -82,7 +95,8 @@
         /* モバイル用リサイザー（横棒） */
         @media (max-width: 767px) {
             .resizer {
-                height: 6px;
+                /* スマホの指でもドラッグしやすいように高さを確保 */
+                height: 12px;
                 cursor: row-resize;
             }
             .resizer:hover, .resizer:active { background-color: #3b82f6; }
@@ -101,19 +115,22 @@
         ::-webkit-scrollbar-thumb:hover { background: #6b7280; }
     </style>
 </head>
-<body class="flex flex-col h-screen bg-gray-900 text-white font-sans">
+<!-- h-screen の代わりに 100dvh を使い、スマホのアドレスバー出し入れによる画面崩れを防ぐ -->
+<body class="flex flex-col bg-gray-900 text-white font-sans" style="height: 100dvh; min-height: 100vh;">
 
-    <!-- ヘッダーバー -->
-    <header class="flex items-center justify-between px-4 py-3 bg-gray-800 border-b border-gray-700 shadow-md z-20">
+    <!-- ヘッダーバー (スマホ対応のためflexの配置やマージンを調整) -->
+    <header class="flex items-center justify-between px-3 md:px-4 py-2 md:py-3 bg-gray-800 border-b border-gray-700 shadow-md z-20">
         <!-- 左：タイトル -->
         <div class="flex items-center gap-2">
-            <i data-lucide="code-2" class="text-blue-400"></i>
-            <h1 class="text-lg font-bold tracking-wider text-gray-100 hidden sm:block">Live HTML Editor</h1>
-            <span class="ml-2 text-xs bg-blue-600 text-white px-2 py-0.5 rounded-full shadow hidden md:inline">リアルタイムプレビュー</span>
+            <i data-lucide="code-2" class="text-blue-400 w-5 h-5 md:w-6 md:h-6"></i>
+            <!-- スマホでは文字を少し小さく -->
+            <h1 class="text-base md:text-lg font-bold tracking-wider text-gray-100 hidden sm:block">Live HTML Editor</h1>
+            <span class="ml-2 text-[10px] md:text-xs bg-blue-600 text-white px-2 py-0.5 rounded-full shadow hidden lg:inline">リアルタイムプレビュー</span>
         </div>
 
-        <!-- 中央：デバイス（画面サイズ）切り替えボタン -->
-        <div class="flex items-center bg-gray-900 rounded-lg p-1 border border-gray-700">
+        <!-- 中央：デバイス（画面サイズ）切り替えボタン 
+             スマホでこのエディタを開いている時は、プレビュー枠自体が狭いため非表示にする -->
+        <div class="hidden md:flex items-center bg-gray-900 rounded-lg p-1 border border-gray-700">
             <button id="btn-desktop" class="p-1.5 bg-gray-700 text-white rounded shadow-sm transition-colors" title="パソコン (100%)">
                 <i data-lucide="monitor" class="w-4 h-4"></i>
             </button>
@@ -125,13 +142,13 @@
             </button>
         </div>
 
-        <!-- 右：ボタン類 -->
-        <div class="flex items-center gap-3">
-            <button id="btn-reset" class="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-gray-300 bg-gray-700 hover:bg-gray-600 rounded transition-colors" title="コードを初期状態に戻す">
+        <!-- 右：ボタン類 (スマホでも押しやすいようにパディングを調整) -->
+        <div class="flex items-center gap-2 md:gap-3">
+            <button id="btn-reset" class="flex items-center gap-1.5 px-2.5 md:px-3 py-1.5 text-sm font-medium text-gray-300 bg-gray-700 hover:bg-gray-600 rounded transition-colors" title="コードを初期状態に戻す">
                 <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
                 <span id="reset-text" class="hidden sm:inline">リセット</span>
             </button>
-            <button id="btn-download" class="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 rounded shadow transition-colors" title="HTMLファイルとしてダウンロード">
+            <button id="btn-download" class="flex items-center gap-1.5 px-2.5 md:px-3 py-1.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 rounded shadow transition-colors" title="HTMLファイルとしてダウンロード">
                 <i data-lucide="download" class="w-4 h-4"></i>
                 <span class="hidden sm:inline">ダウンロード</span>
             </button>
@@ -141,26 +158,26 @@
     <!-- メインコンテンツ（エディタとプレビューの分割画面） -->
     <main class="flex flex-1 flex-col md:flex-row overflow-hidden relative">
         
-        <!-- 左側：コードエディタ -->
+        <!-- 左側：コードエディタ (スマホ時は画面の上半分、PC時は左半分) -->
         <div id="editor-container" class="w-full md:w-1/2 h-1/2 md:h-full flex flex-col relative">
-            <div class="absolute top-0 right-0 z-10 px-3 py-1 text-xs text-gray-400 bg-gray-800/80 rounded-bl backdrop-blur-sm">
+            <div class="absolute top-0 right-0 z-10 px-2 md:px-3 py-1 text-[10px] md:text-xs text-gray-400 bg-gray-800/80 rounded-bl backdrop-blur-sm">
                 HTML / CSS / JS
             </div>
             <!-- CodeMirrorがこのテキストエリアを置き換えます -->
             <textarea id="code-editor"></textarea>
         </div>
 
-        <!-- ドラッグしてサイズ変更するためのバー -->
+        <!-- ドラッグしてサイズ変更するためのバー (スマホでは横線、PCでは縦線になる) -->
         <div id="resizer" class="resizer flex-shrink-0"></div>
 
-        <!-- 右側：プレビュー画面 -->
+        <!-- 右側：プレビュー画面 (スマホ時は画面の下半分、PC時は右半分) -->
         <div id="preview-container" class="w-full md:w-1/2 h-1/2 md:h-full relative bg-gray-200 flex flex-col">
-            <div class="absolute top-0 right-0 z-10 px-3 py-1 text-xs text-gray-600 bg-white/80 rounded-bl shadow-sm backdrop-blur-sm border border-gray-300 border-t-0 border-r-0">
+            <div class="absolute top-0 right-0 z-10 px-2 md:px-3 py-1 text-[10px] md:text-xs text-gray-600 bg-white/80 rounded-bl shadow-sm backdrop-blur-sm border border-gray-200 border-t-0 border-r-0">
                 プレビュー (Live)
             </div>
             <!-- iframeをラップして、画面サイズ切り替え時に中央寄せされるようにする -->
-            <div class="w-full h-full overflow-auto flex justify-center items-center">
-                <iframe id="preview-frame" class="w-full h-full border-none bg-white transition-all duration-300 ease-in-out shadow-2xl" style="max-width: 100%;" sandbox="allow-scripts allow-popups allow-modals allow-same-origin"></iframe>
+            <div class="w-full h-full overflow-auto flex justify-center items-start md:items-center pt-6 md:pt-0">
+                <iframe id="preview-frame" class="w-full h-full border-none bg-white transition-all duration-300 ease-in-out md:shadow-2xl" style="max-width: 100%;" sandbox="allow-scripts allow-popups allow-modals allow-same-origin"></iframe>
             </div>
         </div>
         
@@ -234,15 +251,13 @@
       Hello, HTML!
     </h1>
     
-    <!-- @mediaで変化するボックス -->
     <div class="responsive-box mb-6">
-      <p class="font-bold mb-1">画面サイズを変えると色が変わります！</p>
-      <p class="text-sm opacity-90">上の💻・📱ボタンで切り替えてみてね</p>
+      <p class="font-bold mb-1">class="" の予測変換が強化されました！</p>
     </div>
     
     <p class="text-gray-600 mb-6 text-sm md:text-base">
-      左側のエディタの空いている場所で<br>
-      &lt;div などと書いて、半透明の &gt; が出ている状態で Enter を押してみてください！<br>
+      タグの中で &lt;div c と打つと class="" が自動で出ます。<br>
+      半透明の " が出ている状態で Enter を押すと、" を確定して外に出ます！
     </p>
     
     <div class="space-y-4">
@@ -274,6 +289,8 @@
             indentUnit: 2,           // インデント幅
             tabSize: 2,
             lineWrapping: true,      // 右端で折り返す
+            inputStyle: 'contenteditable', // スマホで「すべて選択」やコピー操作が正しく動作するように追加
+            spellcheck: false,             // スペルチェックの波線を防ぐ
             extraKeys: {
                 // Enterキーの動作をカスタマイズ
                 "Enter": function(cm) {
@@ -289,6 +306,29 @@
                     const lastOpen = beforeCursor.lastIndexOf("<");
                     const lastClose = beforeCursor.lastIndexOf(">");
 
+                    // 0. カーソルのすぐ右が " または ' なら、飛び越えて属性入力を完了（外に出る）
+                    if (afterCursor.charAt(0) === '"' || afterCursor.charAt(0) === "'") {
+                        cm.setCursor({line: cur.line, ch: cur.ch + 1});
+                        return;
+                    }
+
+                    // 0.5. ゴーストの「"」または「'」が出ている状態でEnterを押したら確定して右へ
+                    if (lastOpen > lastClose) {
+                        const quoteCount = (beforeCursor.slice(lastOpen).match(/"/g) || []).length;
+                        const singleQuoteCount = (beforeCursor.slice(lastOpen).match(/'/g) || []).length;
+                        const hasNextQuote = afterCursor.includes('"');
+                        const hasNextSingleQuote = afterCursor.includes("'");
+
+                        // 奇数個の " があり、後ろに " がない＝開いたままの状態
+                        if (quoteCount % 2 === 1 && !hasNextQuote) {
+                            cm.replaceRange('"', cur);
+                            return;
+                        } else if (singleQuoteCount % 2 === 1 && !hasNextSingleQuote) {
+                            cm.replaceRange("'", cur);
+                            return;
+                        }
+                    }
+
                     // 1. ゴーストの「>」が出ている状態でEnterを押したら「>」を挿入し、改行して字下げする
                     if (lastOpen > lastClose && !afterCursor.includes(">")) {
                         const currentIndentMatch = lineText.match(/^\s*/);
@@ -297,7 +337,6 @@
                         
                         const tagMatch = beforeCursor.slice(lastOpen).match(/<\s*([a-zA-Z0-9\-]+)/);
                         const tagName = tagMatch ? tagMatch[1].toLowerCase() : "";
-                        // 閉じタグがそもそも必要ないタグのリスト
                         const voidElements = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr', '!doctype']);
 
                         if (voidElements.has(tagName)) {
@@ -309,6 +348,8 @@
                             cm.replaceRange(">\n" + nextIndent, cur);
                             cm.setCursor({ line: cur.line + 1, ch: nextIndent.length });
                         }
+                        // 新しい行へスクロール追従
+                        setTimeout(() => { cm.scrollIntoView(cm.getCursor(), 40); }, 10);
                         return;
                     }
 
@@ -329,6 +370,8 @@
                             window.ghostWidget = null;
                         }
                         window.activeUnclosedTags = [];
+                        // 新しい行へスクロール追従
+                        setTimeout(() => { cm.scrollIntoView(cm.getCursor(), 40); }, 10);
                         return;
                     }
 
@@ -338,9 +381,13 @@
                     
                     if (nextGreater !== -1 && (nextLess === -1 || nextGreater < nextLess)) {
                         cm.setCursor({line: cur.line, ch: cur.ch + nextGreater + 1});
+                        // 新しいカーソル位置へスクロール追従
+                        setTimeout(() => { cm.scrollIntoView(cm.getCursor(), 40); }, 10);
                         return;
                     }
 
+                    // 通常の改行処理の場合でも、新しい行にスクロール追従する
+                    setTimeout(() => { cm.scrollIntoView(cm.getCursor(), 40); }, 10);
                     return CodeMirror.Pass;
                 }
             }
@@ -358,6 +405,53 @@
         // 3. 予測変換（オートコンプリート）の実装
         // ----------------------------------------------------------------
         
+        // 追加機能：標準のHTMLヒントをカスタマイズして、属性なら =" を付与する
+        if (CodeMirror.hint.html) {
+            const origHtmlHint = CodeMirror.hint.html;
+            CodeMirror.hint.html = function(cm, options) {
+                const hint = origHtmlHint(cm, options);
+                if (hint && hint.list) {
+                    const cur = cm.getCursor();
+                    const textBeforeCursor = cm.getLine(cur.line).slice(0, cur.ch);
+                    
+                    // タグ名の入力中かどうか
+                    const isTagHint = textBeforeCursor.match(/<\/?[\w\-]*$/);
+                    // 属性値の中かどうか
+                    const isAttrValueHint = textBeforeCursor.match(/=["'][^"']*$/);
+
+                    // タグ名でも属性値でもない場合（＝属性名を打っている最中）
+                    if (!isTagHint && !isAttrValueHint) {
+                        for (let i = 0; i < hint.list.length; i++) {
+                            let item = hint.list[i];
+                            let text = typeof item === 'string' ? item : item.text;
+                            
+                            // 属性名として妥当なものなら =" を追加して挿入するが、表示はそのままにする
+                            if (!text.startsWith("<") && text.match(/^[a-zA-Z\-]+$/)) {
+                                // 以前は ="" だったのを =" に変更。閉じの " はゴーストに任せる
+                                let newText = text + '="';
+                                hint.list[i] = {
+                                    text: newText,
+                                    displayText: (typeof item === 'string' ? text : (item.displayText || text)), // 変換欄には "class" などのようにシンプルに表示
+                                    hint: function(cm, data, completion) {
+                                        // 選択されたら =" を含めて挿入
+                                        cm.replaceRange(newText, completion.from || data.from, completion.to || data.to);
+                                        
+                                        // classを選んだ場合は、即座にクラス名の予測変換リストを開く
+                                        if (text === "class") {
+                                            setTimeout(() => {
+                                                cm.showHint({ hint: customClassHint, completeSingle: false });
+                                            }, 10);
+                                        }
+                                    }
+                                };
+                            }
+                        }
+                    }
+                }
+                return hint;
+            };
+        }
+
         function customClassHint(cm, options) {
             const cur = cm.getCursor();
             const lineText = cm.getLine(cur.line);
@@ -439,8 +533,15 @@
             }
         });
 
+        // 補完が完了・終了したときにエディタのフォーカスとカーソル描画を確実に復帰させる
+        editor.on("endCompletion", (cm) => {
+            setTimeout(() => {
+                cm.focus();
+            }, 10);
+        });
+
         // ----------------------------------------------------------------
-        // 4. 半透明「>」および「未閉じタグ」ガイドの表示
+        // 4. 半透明「>」および「"」や「未閉じタグ」ガイド of 表示
         // ----------------------------------------------------------------
         function updateGhosts() {
             const cur = editor.getCursor();
@@ -452,37 +553,118 @@
             const lastOpen = beforeCursor.lastIndexOf("<");
             const lastClose = beforeCursor.lastIndexOf(">");
             
-            // --- 4-1. キャレット横の「>」ゴースト ---
+            // --- 4-1. キャレット横の「>」または「"」ゴースト ---
             let shouldShowBracket = false;
-            if (lastOpen > lastClose && !afterCursor.includes(">")) {
-                shouldShowBracket = true;
+            let ghostChar = ">"; // 出す文字（> または " など）
+            let ghostPos = { line: cur.line, ch: cur.ch };
+            
+            const quoteCount = (beforeCursor.slice(lastOpen).match(/"/g) || []).length;
+            const singleQuoteCount = (beforeCursor.slice(lastOpen).match(/'/g) || []).length;
+            const hasNextQuote = afterCursor.includes('"');
+            const hasNextSingleQuote = afterCursor.includes("'");
+
+            // タグを開いている最中か
+            if (lastOpen > lastClose) {
+                // " が奇数個で、後ろに " がないなら属性値の入力中
+                if (quoteCount % 2 === 1 && !hasNextQuote) {
+                    shouldShowBracket = true;
+                    // " だけでなく、タグを閉じるための > も一緒に半透明で表示する
+                    ghostChar = '">';
+                } else if (singleQuoteCount % 2 === 1 && !hasNextSingleQuote) {
+                    shouldShowBracket = true;
+                    // ' だけでなく、タグを閉じるための > も一緒に半透明で表示する
+                    ghostChar = "'>";
+                } else if (!afterCursor.includes(">")) {
+                    // 属性値の入力中ではないが、> がない
+                    shouldShowBracket = true;
+                    ghostChar = ">";
+                    
+                    // ゴーストの表示位置調整
+                    // カーソルの右側に " や ' がある場合（オートコンプリートで class="" の間にいる時など）
+                    // 半透明の > がカーソル位置に割り込んで class="> と見えないように、
+                    // ゴーストの表示位置を右側の閉じる " の外側にずらす
+                    const nextQuoteIdx = afterCursor.indexOf('"');
+                    const nextSingleQuoteIdx = afterCursor.indexOf("'");
+                    
+                    let offset = -1;
+                    if (quoteCount % 2 === 1 && nextQuoteIdx !== -1) {
+                        offset = nextQuoteIdx;
+                    } else if (singleQuoteCount % 2 === 1 && nextSingleQuoteIdx !== -1) {
+                        offset = nextSingleQuoteIdx;
+                    }
+                    
+                    if (offset !== -1) {
+                        ghostPos.ch += offset + 1;
+                    }
+                }
             }
             
-            let ghostBracket = document.getElementById("ghost-bracket");
-            if (!ghostBracket) {
-                ghostBracket = document.createElement("div");
-                ghostBracket.id = "ghost-bracket";
-                ghostBracket.className = "absolute text-pink-500/50 font-bold pointer-events-none select-none z-50 animate-pulse";
-                ghostBracket.style.fontSize = "15px";
-                ghostBracket.style.fontFamily = "Consolas, Monaco, monospace";
-                ghostBracket.textContent = ">";
-                
-                const linesNode = editor.getWrapperElement().querySelector(".CodeMirror-lines");
-                if (linesNode) linesNode.appendChild(ghostBracket);
+            // 古いDOMベースのゴーストが残っていれば削除（リセット用）
+            let oldGhost = document.getElementById("ghost-bracket");
+            if (oldGhost) oldGhost.remove();
+
+            // 既存のゴーストウィジェットをクリア
+            if (window.ghostBracketWidget) {
+                window.ghostBracketWidget.clear();
+                window.ghostBracketWidget = null;
             }
             
             if (shouldShowBracket) {
-                const curCoords = editor.cursorCoords(cur, "local");
-                ghostBracket.style.left = `${curCoords.left + 4}px`;
-                ghostBracket.style.top = `${curCoords.top}px`;
-                ghostBracket.style.display = "block";
-            } else {
-                ghostBracket.style.display = "none";
+                // インライン要素（テキストの一部）として作成
+                let bracketNode = document.createElement("span");
+                // contenteditableでカーソルが消えるバグを防止するための属性・スタイル設定
+                bracketNode.setAttribute("contenteditable", "false"); 
+                bracketNode.className = "font-bold pointer-events-none select-none animate-pulse";
+                bracketNode.style.display = "inline-block";
+                bracketNode.style.marginLeft = "2px"; // カーソルとゴーストの間に隙間を確保してカーソルの消失を防ぐ
+                bracketNode.style.verticalAlign = "bottom";
+                
+                // Monokaiテーマの通常の文字列色（黄色系）を半透明にしたもの
+                const stringColor = "rgba(230, 219, 116, 0.5)";
+                // タグの ">" 用のピンク色（半透明）
+                const tagColorClass = "text-pink-500/50";
+
+                if (ghostChar === '">') {
+                    bracketNode.innerHTML = `<span style="color: ${stringColor}">"</span><span class="${tagColorClass}">></span>`;
+                } else if (ghostChar === "'>") {
+                    bracketNode.innerHTML = `<span style="color: ${stringColor}">'</span><span class="${tagColorClass}">></span>`;
+                } else if (ghostChar === '"' || ghostChar === "'") {
+                    bracketNode.innerHTML = `<span style="color: ${stringColor}">${ghostChar}</span>`;
+                } else {
+                    bracketNode.innerHTML = `<span class="${tagColorClass}">${ghostChar}</span>`;
+                }
+                
+                // CodeMirrorの組み込み機能を使って、計算した位置(ghostPos)に直接ウィジェットを埋め込む
+                window.ghostBracketWidget = editor.setBookmark(ghostPos, {
+                    widget: bracketNode,
+                    insertLeft: false 
+                });
+
+                // ゴーストが確実に見えるように、はみ出る場合はエディタをスクロールさせる
+                setTimeout(() => {
+                    editor.scrollIntoView(cur, 40);
+                }, 50);
             }
 
             // --- 4-2. カーソル下の「未閉じタグ」ゴースト ---
             let oldGhostCloseTags = document.getElementById("ghost-close-tags");
             if (oldGhostCloseTags) oldGhostCloseTags.remove();
+
+            // 既存のゴーストウィジェットを一旦クリアする
+            if (window.ghostWidget) {
+                window.ghostWidget.clear();
+                window.ghostWidget = null;
+                // ゴーストが消えたら広げていた余白も元に戻す
+                const linesEl = editor.getWrapperElement().querySelector('.CodeMirror-lines');
+                if (linesEl) linesEl.style.paddingBottom = '';
+            }
+            window.activeUnclosedTags = [];
+
+            // タグの入力中（キャレット横にゴーストが出ている状態）は、
+            // 画面がごちゃごちゃしないように下部の未閉じタグゴーストを一時的に非表示にする
+            if (shouldShowBracket) {
+                return;
+            }
 
             const fullTextBefore = editor.getRange({line: 0, ch: 0}, cur);
             const fullTextAfter = editor.getRange(cur, {line: editor.lastLine(), ch: editor.getLine(editor.lastLine()).length});
@@ -562,11 +744,6 @@
             
             window.activeUnclosedTags = unclosed;
             
-            if (window.ghostWidget) {
-                window.ghostWidget.clear();
-                window.ghostWidget = null;
-            }
-            
             // 未閉じのタグがあれば表示処理
             if (unclosed.length > 0) {
                 let node = document.createElement("div");
@@ -589,6 +766,32 @@
                     coverGutter: false,
                     noHScroll: true
                 });
+
+                // ゴーストが出た時だけ、その高さ分だけ一番下の余白を動的に広げる
+                const linesEl = editor.getWrapperElement().querySelector('.CodeMirror-lines');
+                if (linesEl) {
+                    // 通常の余白20px + ゴーストの高さ + 余裕の20px
+                    linesEl.style.paddingBottom = `${20 + node.offsetHeight + 20}px`;
+                }
+
+                // 追加機能: ゴーストが画面外（下）にはみ出た場合、見えるところまで自動スクロールする
+                setTimeout(() => {
+                    if (window.ghostWidget && window.ghostWidget.node) {
+                        const info = editor.getScrollInfo();
+                        // ゴーストの上端（現在の行の下）と下端（高さ）を計算
+                        const widgetTop = editor.charCoords({line: cur.line, ch: 0}, "local").bottom;
+                        const widgetBottom = widgetTop + window.ghostWidget.node.offsetHeight;
+
+                        // 現在見えている画面の底辺
+                        const viewBottom = info.top + info.clientHeight;
+
+                        // ゴーストが画面の底辺を突き抜けて隠れている場合
+                        if (widgetBottom > viewBottom) {
+                            // ゴーストの底辺 + 20px の余裕を持った位置までスクロール
+                            editor.scrollTo(info.left, widgetBottom - info.clientHeight + 20);
+                        }
+                    }
+                }, 50); // ウィジェットのレンダリングを少し待つ
             }
         }
 
@@ -735,16 +938,13 @@
         const btnMobile = document.getElementById('btn-mobile');
         
         function setDeviceView(type, activeBtn) {
-            // 全てのボタンを未選択状態の色に戻す
             const inactiveClass = "p-1.5 text-gray-400 hover:text-white hover:bg-gray-800 rounded transition-colors";
             btnDesktop.className = inactiveClass;
             btnTablet.className = inactiveClass;
             btnMobile.className = inactiveClass;
             
-            // 押されたボタンだけ選択状態（明るい色）にする
             activeBtn.className = "p-1.5 bg-gray-700 text-white rounded shadow-sm transition-colors";
 
-            // iframeの最大幅を変更してデバイスサイズを再現する
             if (type === 'desktop') {
                 previewFrame.style.maxWidth = '100%';
             } else if (type === 'tablet') {
